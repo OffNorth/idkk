@@ -7,7 +7,7 @@ import type { Business } from "../db/types";
 import { WhatsAppClient } from "../whatsapp/client";
 import { logger } from "../utils/logger";
 
-export const MANAGER_TEMPLATE = "alerte_gerant"; // corps : "🔔 Votre assistant WhatsApp : {{1}}"
+export const MANAGER_TEMPLATE = "alerte_gerant"; // corps : "🔔 Message de votre assistant WhatsApp : {{1}}. Merci de recontacter le client si besoin."
 
 /** Meta refuse les retours à la ligne, tabulations et 4+ espaces dans un paramètre de template. */
 export function sanitizeTemplateParam(text: string): string {

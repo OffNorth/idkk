@@ -77,7 +77,8 @@ async function scheduleReminder(ctx: ToolContext, appt: repo.Appointment, servic
     send_at: sendAt.toUTC().toISO()!,
     template_name: TEMPLATES.reminder,
     template_language: "fr",
-    template_params: [customerName, business.name, formatHuman(appt.starts_at, business.timezone), service.name],
+    // Meta refuse un paramètre vide : on met "client" si le nom est inconnu
+    template_params: [customerName || "client", business.name, formatHuman(appt.starts_at, business.timezone), service.name],
     related_table: "appointments",
     related_id: appt.id,
   });

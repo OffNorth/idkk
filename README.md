@@ -10,19 +10,15 @@ commerce et agit **uniquement via des outils** (créneaux, réservations…) bra
 
 ## 1. Architecture en 30 secondes
 
-```
-WhatsApp ──► Meta Cloud API ──► POST /webhook (Fastify)
-                                   │ vérifie la signature, répond 200 tout de suite
-                                   ▼
-                          core/messageHandler  (en arrière-plan)
-   idempotence ─► commerce actif ? ─► anti-spam ─► RGPD ─► quota ─► IA (ai/agent)
-                                                                      │ tools
-                                          ┌───────────────────────────┼─────────────┐
-                                    tools communs              modules activés (features)
-                                  (escalade, nom, boutons)   appointments, restaurant, ...
-                                                                      │
-                                                                  Supabase
-```
+Parcours d'un message :
+
+1. Le client écrit au numéro du commerce → Meta appelle `POST /webhook` (Fastify).
+2. Le serveur vérifie la signature de Meta, répond **200 tout de suite**, puis traite le message en arrière-plan.
+3. `core/messageHandler` enchaîne : idempotence → commerce actif ? → anti-spam → RGPD → quota.
+4. L'IA (`ai/agent`) répond en appelant des **tools** :
+   - tools communs : escalade au gérant, nom du client, boutons de choix ;
+   - tools des **modules activés** pour ce commerce (`features`) : `appointments`, puis `restaurant`, etc.
+5. Les tools lisent et écrivent dans Supabase ; la réponse est renvoyée au client via l'API WhatsApp.
 
 | Dossier | Rôle |
 |---|---|
@@ -210,7 +206,6 @@ curl -X POST https://<domaine>/admin/businesses \
     "sector": "beauty",
     "features": ["appointments"],
     "phone_number_id": "123456789012345",
-    "wa_access_token": "EAAG... (optionnel, chiffré avant stockage)",
     "manager_phone": "33612345678",
     "address": "3 place Bellecour, Lyon",
     "opening_hours": { "tue": [["09:00","19:00"]], "sat": [["09:00","17:00"]] },
@@ -219,6 +214,9 @@ curl -X POST https://<domaine>/admin/businesses \
     "settings": { "appointments": { "staff": ["Léo"], "minNoticeMinutes": 60 } }
   }'
 ```
+
+Si le commerce a son propre token Meta, ajoutez `"wa_access_token": "<token>"` : il est chiffré avant
+d'être stocké. Sinon, le token global `WHATSAPP_DEFAULT_TOKEN` est utilisé.
 
 Puis ajoutez ses prestations :
 
@@ -290,17 +288,19 @@ Autres routes utiles :
 ## 9. Templates WhatsApp à créer chez Meta
 
 *WhatsApp Manager → Message templates → Create*. Catégorie **Utility**, langue **French (fr)**.
-Les noms doivent correspondre **exactement**.
+Les noms doivent correspondre **exactement**. Règles de Meta à respecter :
 
-| Nom | Étape | Corps proposé |
+- le corps ne doit **ni commencer ni finir** par une variable `{{n}}` ;
+- les variables sont numérotées dans l'ordre (`{{1}}`, `{{2}}`…) ;
+- Meta demande un **exemple** de valeur pour chaque variable (colonne « Exemples » ci-dessous).
+
+Templates utilisés par l'étape 1 :
+
+| Nom | Corps | Exemples |
 |---|---|---|
-| `alerte_gerant` | 1 | `🔔 Votre assistant WhatsApp : {{1}}` |
-| `rappel_rdv` | 1 | `Bonjour {{1}}, petit rappel de votre rendez-vous chez {{2}} {{3}} ({{4}}). En cas d'empêchement, répondez à ce message.` |
-| `rappel_reservation` | 2 | Rappel de réservation de table |
-| `vehicule_pret` | 3 | Votre véhicule est prêt |
-| `devis_pret` | 3/5 | Votre devis est disponible |
-| `relance_devis` | 3/5 | Relance d'un devis sans réponse |
-| `rappel_cours` | 4 | Rappel de cours collectif |
-| `place_liberee` | 4 | Une place s'est libérée (liste d'attente) |
+| `alerte_gerant` | `🔔 Message de votre assistant WhatsApp : {{1}}. Merci de recontacter le client si besoin.` | {{1}} = `Alice (+33611111111) a besoin de vous. Motif : réclamation` |
+| `rappel_rdv` | `Bonjour {{1}}, petit rappel : vous avez rendez-vous chez {{2}} le {{3}} pour : {{4}}. En cas d'empêchement, répondez à ce message.` | {{1}} = `Alice`, {{2}} = `Salon Belle Mèche`, {{3}} = `mercredi 9 décembre à 14:00`, {{4}} = `Coupe femme` |
 
-(Les corps des templates des étapes 2 à 5 seront précisés à chaque étape.)
+Templates des étapes suivantes (leur texte exact sera donné avec chaque module) :
+`rappel_reservation` (restaurant), `vehicule_pret` et `devis_pret` (garage), `rappel_cours` et
+`place_liberee` (cours), `relance_devis` (garage et devis événementiel).
